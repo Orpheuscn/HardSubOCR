@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OCR 字幕校对工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+            background: #f5f5f5;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background: #2c3e50;
+            color: white;
+            padding: 15px 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .header h1 {
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+
+        .tab-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .tab-btn {
+            padding: 8px 20px;
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: white;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: background 0.3s;
+        }
+
+        .tab-btn:hover {
+            background: rgba(255,255,255,0.2);
+        }
+
+        .tab-btn.active {
+            background: #3498db;
+        }
+
+        .tab-content {
+            display: none;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .tab-content.active {
+            display: flex;
+        }
+
+        /* 坐标工具样式 */
+        .coord-tool {
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 20px;
+            gap: 20px;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .paste-area {
+            border: 3px dashed #3498db;
+            border-radius: 10px;
+            padding: 60px;
+            text-align: center;
+            background: white;
+            cursor: pointer;
+            transition: all 0.3s;
+            min-width: 400px;
+        }
+
+        .paste-area:hover {
+            border-color: #2980b9;
+            background: #f8f9fa;
+        }
+
+        .paste-area p {
+            font-size: 18px;
+            color: #7f8c8d;
+            margin-bottom: 10px;
+        }
+
+        .paste-area small {
+            color: #95a5a6;
+        }
+
+        .image-container {
+            position: relative;
+            display: none;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+
+        .image-container.show {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .image-wrapper {
+            position: relative;
+            /* 创建一个固定尺寸的显示框 - 保守的尺寸 */
+            width: 75vw;
+            height: 60vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f8f9fa;
+        }
+
+        .image-container img {
+            /* 图片在固定框内完整显示，自动等比缩放 */
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            display: block;
+            cursor: crosshair;
+            object-fit: contain;
+        }
+
+        .coord-info {
+            position: absolute;
+            background: rgba(0,0,0,0.9);
+            color: white;
+            padding: 10px 14px;
+            border-radius: 6px;
+            font-size: 15px;
+            font-weight: 600;
+            font-family: 'Courier New', monospace;
+            pointer-events: none;
+            white-space: nowrap;
+            z-index: 1000;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+
+        .coord-help {
+            margin-top: 15px;
+            padding: 12px 20px;
+            background: #e8f4f8;
+            border-left: 4px solid #3498db;
+            border-radius: 5px;
+            font-size: 13px;
+            color: #2c3e50;
+            max-width: 800px;
+        }
+
+        .coord-help strong {
+            color: #3498db;
+        }
+
+        .coord-help code {
+            background: #2c3e50;
+            color: #2ecc71;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+
+        .coord-line {
+            position: absolute;
+            background: rgba(231, 76, 60, 0.8);
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        .coord-line.horizontal {
+            height: 2px;
+            left: 0;
+        }
+
+        /* OCR 编辑器样式 */
+        .editor {
+            flex-direction: row;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        .left-panel, .right-panel {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .left-panel {
+            flex: 1;
+            min-width: 400px;
+        }
+
+        .right-panel {
+            flex: 1;
+            min-width: 400px;
+        }
+
+        .panel-header {
+            background: #ecf0f1;
+            padding: 15px 20px;
+            font-weight: 600;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .drop-zone {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 3px dashed #bdc3c7;
+            margin: 20px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .drop-zone:hover {
+            border-color: #3498db;
+            background: #f8f9fa;
+        }
+
+        .drop-zone.dragover {
+            border-color: #2ecc71;
+            background: #d5f4e6;
+        }
+
+        .image-viewer {
+            flex: 1;
+            overflow: auto;
+            padding: 20px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: #f8f9fa;
+        }
+
+        .image-viewer.show {
+            display: flex;
+        }
+
+        .image-viewer img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .subtitle-list {
+            flex: 1;
+            overflow-y: auto;
+            display: none;
+        }
+
+        .subtitle-list.show {
+            display: block;
+        }
+
+        .subtitle-item {
+            padding: 15px 20px;
+            border-bottom: 1px solid #ecf0f1;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .subtitle-item:hover {
+            background: #f8f9fa;
+        }
+
+        .subtitle-item.active {
+            background: #e3f2fd;
+            border-left: 4px solid #3498db;
+        }
+
+        .subtitle-index {
+            color: #7f8c8d;
+            font-size: 12px;
+            margin-bottom: 5px;
+        }
+
+        .subtitle-time {
+            color: #95a5a6;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .subtitle-text {
+            border: 1px solid #ddd;
+            padding: 8px;
+            border-radius: 4px;
+            min-height: 40px;
+            outline: none;
+            transition: border-color 0.3s;
+            width: 100%;
+        }
+
+        .subtitle-text:focus {
+            border-color: #3498db;
+        }
+
+        .subtitle-text[contenteditable="true"]:empty:before {
+            content: "（空）";
+            color: #bdc3c7;
+        }
+
+        .toolbar {
+            padding: 15px 20px;
+            background: #ecf0f1;
+            border-top: 1px solid #ddd;
+            display: none;
+            gap: 10px;
+        }
+
+        .toolbar.show {
+            display: flex;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        .btn:hover {
+            background: #2980b9;
+        }
+
+        .btn.secondary {
+            background: #95a5a6;
+        }
+
+        .btn.secondary:hover {
+            background: #7f8c8d;
+        }
+
+        .btn.success {
+            background: #2ecc71;
+        }
+
+        .btn.success:hover {
+            background: #27ae60;
+        }
+
+        .status-message {
+            padding: 15px 20px;
+            background: #2ecc71;
+            color: white;
+            position: fixed;
+            top: 80px;
+            right: 20px;
+            border-radius: 5px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            display: none;
+            z-index: 2000;
+        }
+
+        .status-message.show {
+            display: block;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>OCR 字幕校对工具</h1>
+        <div class="tab-buttons">
+            <button class="tab-btn active" onclick="switchTab('coord')">坐标确定工具</button>
+            <button class="tab-btn" onclick="switchTab('editor')">字幕校对编辑器</button>
+        </div>
+    </div>
+
+    <!-- 坐标工具 -->
+    <div class="tab-content coord-tool active" id="coord-tab">
+        <div class="paste-area" id="pasteArea" onclick="document.getElementById('fileInput').click()">
+            <p>📋 粘贴或点击上传截图</p>
+            <small>使用 Ctrl+V (Windows) 或 Cmd+V (Mac) 粘贴图片</small>
+            <input type="file" id="fileInput" accept="image/*" style="display:none;">
+        </div>
+        <div class="image-container" id="imageContainer">
+            <div class="image-wrapper" id="imageWrapper">
+                <img id="previewImage" alt="预览图片">
+                <div class="coord-line horizontal" id="coordLine"></div>
+                <div class="coord-info" id="coordInfo">Y: 0%</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 字幕编辑器 -->
+    <div class="tab-content editor" id="editor-tab">
+        <div class="left-panel">
+            <div class="panel-header">截图预览</div>
+            <div class="drop-zone" id="framesDropZone">
+                <div>
+                    <p style="font-size: 18px; margin-bottom: 10px;">📁 拖放 frames 文件夹</p>
+                    <small style="color: #7f8c8d;">或点击选择文件夹</small>
+                    <input type="file" id="framesInput" webkitdirectory directory multiple style="display:none;">
+                </div>
+            </div>
+            <div class="image-viewer" id="imageViewer">
+                <img id="currentImage" alt="当前截图">
+            </div>
+        </div>
+
+        <div class="right-panel">
+            <div class="panel-header">字幕文本</div>
+            <div class="drop-zone" id="srtDropZone">
+                <div>
+                    <p style="font-size: 18px; margin-bottom: 10px;">📄 拖放 SRT 字幕文件</p>
+                    <small style="color: #7f8c8d;">或点击选择文件</small>
+                    <input type="file" id="srtInput" accept=".srt" style="display:none;">
+                </div>
+            </div>
+            <div class="subtitle-list" id="subtitleList"></div>
+            <div class="toolbar" id="toolbar">
+                <button class="btn success" onclick="saveSRT()">💾 保存字幕</button>
+                <button class="btn secondary" onclick="resetEditor()">🔄 重新加载</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-message" id="statusMessage">保存成功！</div>
+
+    <script>
+        // 全局变量
+        let currentFrames = [];
+        let currentSubtitles = [];
+        let currentSRTName = '';
+
+        // Tab 切换
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            document.getElementById(tabName + '-tab').classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        // ========== 坐标工具 ==========
+        const pasteArea = document.getElementById('pasteArea');
+        const imageContainer = document.getElementById('imageContainer');
+        const imageWrapper = document.getElementById('imageWrapper');
+        const previewImage = document.getElementById('previewImage');
+        const coordInfo = document.getElementById('coordInfo');
+        const coordLine = document.getElementById('coordLine');
+        const fileInput = document.getElementById('fileInput');
+
+        // 粘贴图片
+        document.addEventListener('paste', (e) => {
+            if (document.getElementById('coord-tab').classList.contains('active')) {
+                const items = e.clipboardData.items;
+                for (let item of items) {
+                    if (item.type.indexOf('image') !== -1) {
+                        const blob = item.getAsFile();
+                        loadImage(blob);
+                    }
+                }
+            }
+        });
+
+        // 文件选择
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                loadImage(e.target.files[0]);
+            }
+        });
+
+        // 加载图片
+        function loadImage(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImage.src = e.target.result;
+                imageContainer.classList.add('show');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 鼠标移动显示坐标
+        previewImage.addEventListener('mousemove', (e) => {
+            // 获取图片和 wrapper 的实际位置
+            const imageRect = previewImage.getBoundingClientRect();
+            const wrapperRect = imageWrapper.getBoundingClientRect();
+            
+            // 计算鼠标相对于图片左上角的位置
+            const x = e.clientX - imageRect.left;
+            const y = e.clientY - imageRect.top;
+            
+            // 确保鼠标在图片范围内
+            if (x < 0 || x > imageRect.width || y < 0 || y > imageRect.height) {
+                coordLine.style.display = 'none';
+                coordInfo.style.display = 'none';
+                return;
+            }
+            
+            // 计算 Y 轴百分比（从顶部开始，0% = 顶部，100% = 底部）
+            // 这个百分比与图片原始尺寸无关，只表示相对位置
+            const yPercent = (y / imageRect.height * 100).toFixed(2);
+            
+            // 显示坐标信息
+            coordInfo.textContent = `Y: ${yPercent}% (从顶部)`;
+            
+            // 计算图片相对于 wrapper 的偏移（因为图片在 wrapper 中居中）
+            const offsetX = imageRect.left - wrapperRect.left;
+            const offsetY = imageRect.top - wrapperRect.top;
+            
+            // 定位坐标信息框（相对于图片）
+            // 避免信息框超出图片边界
+            let infoX = offsetX + x + 15;
+            let infoY = offsetY + y - 35;
+            
+            // 如果太靠右，信息框显示在鼠标左侧
+            if (x + 150 > imageRect.width) {
+                infoX = offsetX + x - 165;
+            }
+            
+            // 如果太靠上，信息框显示在鼠标下方
+            if (y < 35) {
+                infoY = offsetY + y + 15;
+            }
+            
+            coordInfo.style.left = infoX + 'px';
+            coordInfo.style.top = infoY + 'px';
+            
+            // 设置坐标线（水平线，贯穿整个图片宽度）
+            // 坐标线相对于 wrapper 定位，所以要加上偏移
+            coordLine.style.top = (offsetY + y) + 'px';
+            coordLine.style.left = offsetX + 'px';
+            coordLine.style.width = imageRect.width + 'px';
+            coordLine.style.display = 'block';
+            coordInfo.style.display = 'block';
+        });
+
+        previewImage.addEventListener('mouseleave', () => {
+            coordLine.style.display = 'none';
+            coordInfo.style.display = 'none';
+        });
+
+        // ========== 字幕编辑器 ==========
+        const framesDropZone = document.getElementById('framesDropZone');
+        const srtDropZone = document.getElementById('srtDropZone');
+        const framesInput = document.getElementById('framesInput');
+        const srtInput = document.getElementById('srtInput');
+        const imageViewer = document.getElementById('imageViewer');
+        const currentImage = document.getElementById('currentImage');
+        const subtitleList = document.getElementById('subtitleList');
+        const toolbar = document.getElementById('toolbar');
+
+        // Frames 文件夹拖放
+        framesDropZone.addEventListener('click', () => framesInput.click());
+        
+        framesDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            framesDropZone.classList.add('dragover');
+        });
+
+        framesDropZone.addEventListener('dragleave', () => {
+            framesDropZone.classList.remove('dragover');
+        });
+
+        framesDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            framesDropZone.classList.remove('dragover');
+            const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+            if (files.length > 0) {
+                loadFrames(files);
+            }
+        });
+
+        framesInput.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files).filter(f => f.type.startsWith('image/'));
+            if (files.length > 0) {
+                loadFrames(files);
+            }
+        });
+
+        // SRT 文件拖放
+        srtDropZone.addEventListener('click', () => srtInput.click());
+
+        srtDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            srtDropZone.classList.add('dragover');
+        });
+
+        srtDropZone.addEventListener('dragleave', () => {
+            srtDropZone.classList.remove('dragover');
+        });
+
+        srtDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            srtDropZone.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file && file.name.endsWith('.srt')) {
+                loadSRT(file);
+            }
+        });
+
+        srtInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                loadSRT(e.target.files[0]);
+            }
+        });
+
+        // 加载 frames
+        function loadFrames(files) {
+            currentFrames = files.sort((a, b) => a.name.localeCompare(b.name));
+            framesDropZone.style.display = 'none';
+            imageViewer.classList.add('show');
+            showStatus(`已加载 ${currentFrames.length} 张截图`);
+            checkIfReady();
+        }
+
+        // 解析 SRT
+        function parseSRT(content) {
+            const subtitles = [];
+            const blocks = content.trim().split(/\n\s*\n/);
+            
+            for (let block of blocks) {
+                const lines = block.trim().split('\n');
+                if (lines.length < 2) continue;
+                
+                const index = lines[0].trim();
+                const timeMatch = lines[1].match(/(\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2},\d{3})/);
+                
+                if (timeMatch) {
+                    const text = lines.slice(2).join('\n');
+                    subtitles.push({
+                        index: index,
+                        start: timeMatch[1],
+                        end: timeMatch[2],
+                        text: text
+                    });
+                }
+            }
+            
+            return subtitles;
+        }
+
+        // 加载 SRT
+        function loadSRT(file) {
+            currentSRTName = file.name;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                currentSubtitles = parseSRT(e.target.result);
+                displaySubtitles();
+                srtDropZone.style.display = 'none';
+                subtitleList.classList.add('show');
+                toolbar.classList.add('show');
+                showStatus(`已加载 ${currentSubtitles.length} 条字幕`);
+                checkIfReady();
+            };
+            reader.readAsText(file, 'utf-8');
+        }
+
+        // 显示字幕列表
+        function displaySubtitles() {
+            subtitleList.innerHTML = '';
+            currentSubtitles.forEach((sub, idx) => {
+                const item = document.createElement('div');
+                item.className = 'subtitle-item';
+                item.innerHTML = `
+                    <div class="subtitle-index">#${sub.index}</div>
+                    <div class="subtitle-time">${sub.start} --> ${sub.end}</div>
+                    <div class="subtitle-text" contenteditable="true">${sub.text || ''}</div>
+                `;
+                
+                item.addEventListener('click', () => {
+                    document.querySelectorAll('.subtitle-item').forEach(i => i.classList.remove('active'));
+                    item.classList.add('active');
+                    showFrame(idx);
+                });
+                
+                // 保存编辑
+                const textDiv = item.querySelector('.subtitle-text');
+                textDiv.addEventListener('input', (e) => {
+                    currentSubtitles[idx].text = e.target.textContent;
+                });
+                
+                subtitleList.appendChild(item);
+            });
+        }
+
+        // 显示对应的截图
+        function showFrame(index) {
+            if (currentFrames[index]) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    currentImage.src = e.target.result;
+                };
+                reader.readAsDataURL(currentFrames[index]);
+            }
+        }
+
+        // 检查是否准备就绪
+        function checkIfReady() {
+            if (currentFrames.length > 0 && currentSubtitles.length > 0) {
+                if (currentFrames.length !== currentSubtitles.length) {
+                    showStatus(`警告：截图数量 (${currentFrames.length}) 与字幕数量 (${currentSubtitles.length}) 不匹配`, 'warning');
+                }
+            }
+        }
+
+        // 保存 SRT
+        function saveSRT() {
+            let content = '';
+            currentSubtitles.forEach((sub, idx) => {
+                content += `${idx + 1}\n`;
+                content += `${sub.start} --> ${sub.end}\n`;
+                content += `${sub.text}\n\n`;
+            });
+            
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = currentSRTName.replace('.srt', '_edited.srt');
+            a.click();
+            URL.revokeObjectURL(url);
+            
+            showStatus('字幕已保存！');
+        }
+
+        // 重置编辑器
+        function resetEditor() {
+            if (confirm('确定要重新加载吗？未保存的更改将丢失。')) {
+                currentFrames = [];
+                currentSubtitles = [];
+                framesDropZone.style.display = 'flex';
+                srtDropZone.style.display = 'flex';
+                imageViewer.classList.remove('show');
+                subtitleList.classList.remove('show');
+                toolbar.classList.remove('show');
+                subtitleList.innerHTML = '';
+            }
+        }
+
+        // 显示状态消息
+        function showStatus(message, type = 'success') {
+            const statusMsg = document.getElementById('statusMessage');
+            statusMsg.textContent = message;
+            statusMsg.style.background = type === 'warning' ? '#f39c12' : '#2ecc71';
+            statusMsg.classList.add('show');
+            setTimeout(() => {
+                statusMsg.classList.remove('show');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
+

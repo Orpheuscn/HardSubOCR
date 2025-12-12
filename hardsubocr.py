@@ -1,4 +1,4 @@
-#!/Users/patrick/Developing/Videocr/venv2/bin/python3
+#!/usr/bin/env python3
 """
 HardSubOCR - 简洁的硬字幕OCR工具
 使用FFmpeg截图 + Apple Vision OCR识别
