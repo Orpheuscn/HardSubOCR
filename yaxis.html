@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>截图坐标定位工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 20px 30px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            z-index: 100;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+
+        .main-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            overflow: hidden;
+        }
+
+        .paste-area {
+            border: 3px dashed rgba(255, 255, 255, 0.6);
+            border-radius: 20px;
+            padding: 80px 100px;
+            text-align: center;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            max-width: 600px;
+        }
+
+        .paste-area:hover {
+            border-color: rgba(255, 255, 255, 0.9);
+            background: rgba(255, 255, 255, 0.15);
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .paste-area.dragover {
+            border-color: #2ecc71;
+            background: rgba(46, 204, 113, 0.2);
+            transform: scale(1.02);
+            box-shadow: 0 20px 50px rgba(46, 204, 113, 0.3);
+        }
+
+        .paste-area .icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+            filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.1));
+            transition: transform 0.3s;
+        }
+
+        .paste-area.dragover .icon {
+            transform: scale(1.2);
+        }
+
+        .paste-area h2 {
+            font-size: 24px;
+            color: white;
+            margin-bottom: 12px;
+            font-weight: 600;
+        }
+
+        .paste-area p {
+            font-size: 16px;
+            color: rgba(255, 255, 255, 0.9);
+            line-height: 1.6;
+        }
+
+        .paste-area small {
+            display: block;
+            margin-top: 15px;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+        }
+
+        .image-container {
+            display: none;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .image-container.show {
+            display: flex;
+        }
+
+        .image-wrapper {
+            position: relative;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #f8f9fa;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+
+        .image-container img {
+            max-width: 100%;
+            max-height: 100%;
+            width: auto;
+            height: auto;
+            display: block;
+            cursor: crosshair;
+            object-fit: contain;
+            border-radius: 8px;
+        }
+
+        .coord-info {
+            position: absolute;
+            background: rgba(102, 126, 234, 0.95);
+            color: white;
+            padding: 12px 18px;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            font-family: 'Courier New', monospace;
+            pointer-events: none;
+            white-space: nowrap;
+            z-index: 1000;
+            box-shadow: 0 8px 24px rgba(102, 126, 234, 0.4);
+            backdrop-filter: blur(10px);
+        }
+
+        .coord-line {
+            position: absolute;
+            background: rgba(102, 126, 234, 0.8);
+            pointer-events: none;
+            z-index: 999;
+            box-shadow: 0 0 10px rgba(102, 126, 234, 0.5);
+        }
+
+        .coord-line.horizontal {
+            height: 2px;
+            left: 0;
+        }
+
+        .coord-help {
+            padding: 16px 24px;
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+            border-left: 4px solid #667eea;
+            border-radius: 10px;
+            font-size: 14px;
+            color: #2c3e50;
+            line-height: 1.6;
+        }
+
+        .coord-help strong {
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .coord-help code {
+            background: rgba(102, 126, 234, 0.15);
+            color: #667eea;
+            padding: 3px 8px;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .reset-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            padding: 10px 20px;
+            background: rgba(102, 126, 234, 0.9);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+            z-index: 101;
+        }
+
+        .reset-btn:hover {
+            background: #667eea;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.95);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .image-container.show {
+            animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .paste-area.dragover .icon {
+            animation: bounce 0.6s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📐 截图坐标定位工具</h1>
+    </div>
+
+    <div class="main-container">
+        <div class="paste-area" id="pasteArea" onclick="document.getElementById('fileInput').click()">
+            <div class="icon">🖼️</div>
+            <h2>上传或粘贴截图</h2>
+            <p>拖拽图片到此处<br>点击选择文件<br>或使用快捷键直接粘贴</p>
+            <small>Windows: Ctrl+V  •  Mac: Cmd+V</small>
+            <input type="file" id="fileInput" accept="image/*" style="display:none;">
+        </div>
+
+        <div class="image-container" id="imageContainer">
+            <button class="reset-btn" onclick="resetTool()">🔄 重新上传</button>
+            <div class="image-wrapper" id="imageWrapper">
+                <img id="previewImage" alt="预览图片">
+                <div class="coord-line horizontal" id="coordLine"></div>
+                <div class="coord-info" id="coordInfo">Y: 0%</div>
+            </div>
+            <div class="coord-help">
+                <strong>💡 使用说明：</strong> 
+                将鼠标移动到图片上，即可查看当前位置的 <code>Y轴坐标百分比</code>（从顶部0%到底部100%）。
+                红色参考线帮助您精确定位。坐标值可用于视频字幕或图片裁剪等场景。
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const pasteArea = document.getElementById('pasteArea');
+        const imageContainer = document.getElementById('imageContainer');
+        const imageWrapper = document.getElementById('imageWrapper');
+        const previewImage = document.getElementById('previewImage');
+        const coordInfo = document.getElementById('coordInfo');
+        const coordLine = document.getElementById('coordLine');
+        const fileInput = document.getElementById('fileInput');
+
+        // 粘贴图片
+        document.addEventListener('paste', (e) => {
+            const items = e.clipboardData.items;
+            for (let item of items) {
+                if (item.type.indexOf('image') !== -1) {
+                    const blob = item.getAsFile();
+                    loadImage(blob);
+                }
+            }
+        });
+
+        // 文件选择
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                loadImage(e.target.files[0]);
+            }
+        });
+
+        // 加载图片
+        function loadImage(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewImage.src = e.target.result;
+                pasteArea.style.display = 'none';
+                imageContainer.classList.add('show');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 鼠标移动显示坐标
+        previewImage.addEventListener('mousemove', (e) => {
+            const imageRect = previewImage.getBoundingClientRect();
+            const wrapperRect = imageWrapper.getBoundingClientRect();
+            
+            const x = e.clientX - imageRect.left;
+            const y = e.clientY - imageRect.top;
+            
+            if (x < 0 || x > imageRect.width || y < 0 || y > imageRect.height) {
+                coordLine.style.display = 'none';
+                coordInfo.style.display = 'none';
+                return;
+            }
+            
+            const yPercent = (y / imageRect.height * 100).toFixed(2);
+            
+            coordInfo.textContent = `Y: ${yPercent}%`;
+            
+            const offsetX = imageRect.left - wrapperRect.left;
+            const offsetY = imageRect.top - wrapperRect.top;
+            
+            let infoX = offsetX + x + 15;
+            let infoY = offsetY + y - 40;
+            
+            if (x + 150 > imageRect.width) {
+                infoX = offsetX + x - 165;
+            }
+            
+            if (y < 40) {
+                infoY = offsetY + y + 15;
+            }
+            
+            coordInfo.style.left = infoX + 'px';
+            coordInfo.style.top = infoY + 'px';
+            
+            coordLine.style.top = (offsetY + y) + 'px';
+            coordLine.style.left = offsetX + 'px';
+            coordLine.style.width = imageRect.width + 'px';
+            coordLine.style.display = 'block';
+            coordInfo.style.display = 'block';
+        });
+
+        previewImage.addEventListener('mouseleave', () => {
+            coordLine.style.display = 'none';
+            coordInfo.style.display = 'none';
+        });
+
+        // 重置工具
+        function resetTool() {
+            imageContainer.classList.remove('show');
+            pasteArea.style.display = 'block';
+            previewImage.src = '';
+            fileInput.value = '';
+        }
+
+        // 拖放支持 - 上传区域
+        pasteArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            pasteArea.classList.add('dragover');
+        });
+
+        pasteArea.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            pasteArea.classList.remove('dragover');
+        });
+
+        pasteArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            pasteArea.classList.remove('dragover');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0 && files[0].type.startsWith('image/')) {
+                loadImage(files[0]);
+            }
+        });
+
+        // 拖放支持 - 全局（整个页面）
+        document.body.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            // 如果当前显示的是上传区域，才添加样式
+            if (pasteArea.style.display !== 'none') {
+                pasteArea.classList.add('dragover');
+            }
+        });
+
+        document.body.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            // 只有当鼠标真正离开整个窗口时才移除样式
+            if (e.clientX === 0 && e.clientY === 0) {
+                pasteArea.classList.remove('dragover');
+            }
+        });
+
+        document.body.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            pasteArea.classList.remove('dragover');
+            
+            // 只有在上传区域显示时才处理拖放
+            if (pasteArea.style.display !== 'none') {
+                const files = e.dataTransfer.files;
+                if (files.length > 0 && files[0].type.startsWith('image/')) {
+                    loadImage(files[0]);
+                }
+            }
+        });
+    </script>
+</body>
+</html>

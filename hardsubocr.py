@@ -37,7 +37,7 @@ def get_video_info(video_path):
     cmd = [
         'ffprobe', '-v', 'error',
         '-select_streams', 'v:0',
-        '-show_entries', 'stream=width,height,r_frame_rate,duration',
+        '-show_entries', 'stream=width,height,r_frame_rate:format=duration',
         '-of', 'default=noprint_wrappers=1',
         video_path
     ]
@@ -56,7 +56,13 @@ def get_video_info(video_path):
     
     info['width'] = int(info.get('width', 0))
     info['height'] = int(info.get('height', 0))
-    info['duration'] = float(info.get('duration', 0))
+    duration_str = info.get('duration', '0')
+    try:
+        info['duration'] = float(duration_str)
+    except ValueError:
+        # 如果从 stream 或 format 都没有拿到有效的数字，则设为 0.0
+        info['duration'] = 0.0
+        print(f"⚠️ 警告: 视频时长字段异常 ('{duration_str}')，duration 设为 0.0。请检查视频文件。")
     
     return info
 
