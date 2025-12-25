@@ -31,3 +31,18 @@ temp/
 
 # Logs
 *.log
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Xcode
+xcuserdata/
+*.xcodeproj/
+*.xcworkspace/
+
+# Swift build artifacts
+*.dSYM/
+*.o
+*.a

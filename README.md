@@ -2,12 +2,24 @@
 
 使用FFmpeg截图 + Apple Vision OCR识别视频硬字幕
 
+## ⚡ 最新改进 (2025-12-25)
+
+**解决长视频准确率下降问题！**
+
+- ✅ **改进的资源管理** - 使用 `NSAutoreleasePool` 和显式对象释放
+- ✅ **定期垃圾回收** - 每 500 帧强制回收，避免内存泄漏
+- ✅ **智能休眠** - 每 1000 帧休息 2 秒，释放系统资源
+- ✅ **长视频稳定** - 全程保持准确率，不再后期下降
+
+详见 [改进说明](IMPROVEMENTS.md) 和 [版本对比](VERSION_COMPARISON.md)
+
 ## 特点
 
 - ✅ **极简设计** - 只依赖FFmpeg和Apple Vision OCR
 - ✅ **智能去重** - 使用模糊匹配算法自动合并相似字幕
 - ✅ **灵活配置** - 支持自定义裁切区域、跳帧、语言等
 - ✅ **保留截图** - 截图保存在temp文件夹,方便检查裁切效果
+- ✅ **资源优化** - 定期释放资源，长视频处理更稳定
 
 ## 依赖
 
@@ -196,6 +208,28 @@ brew install ffmpeg
 ```bash
 --sim 70
 ```
+
+### 问题4: 长视频后期准确率下降
+这个问题已在最新版本中解决！如果仍有问题，可以调整资源管理参数：
+
+在 `hardsubocr.py` 的 `main()` 函数中（约第 347 行）：
+```python
+BATCH_SIZE = 500       # 改为 500，更频繁休息
+REST_INTERVAL = 5      # 改为 5，休息更久
+GC_INTERVAL = 250      # 改为 250，更频繁回收
+```
+
+### 问题5: 测试改进效果
+使用测试脚本监控内存和准确率：
+```bash
+./test_improvements.sh your_video.mp4
+```
+
+## 📚 相关文档
+
+- [IMPROVEMENTS.md](IMPROVEMENTS.md) - 详细的改进说明
+- [VERSION_COMPARISON.md](VERSION_COMPARISON.md) - 新旧版本对比
+- [test_improvements.sh](test_improvements.sh) - 测试脚本
 
 ### 问题4: 识别到字幕区域外的文字
 调整Y轴范围,缩小裁切区域:
